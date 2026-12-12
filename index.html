@@ -1,0 +1,253 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self'; img-src 'self' data: blob:; media-src 'self' blob: mediastream:; connect-src 'self'; object-src 'none'; base-uri 'none'">
+<meta name="referrer" content="no-referrer">
+<meta name="theme-color" content="#0f172a">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Autenticador">
+<title>HZ Autenticador</title>
+<link rel="manifest" href="manifest.webmanifest">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-192.png">
+<link rel="stylesheet" href="style.css">
+<script src="vendor/jsQR.js" defer></script>
+<script type="module" src="app.js"></script>
+</head>
+<body>
+
+<!-- Primeiro uso -->
+<main id="screen-setup" class="screen auth" hidden>
+  <div class="auth-box">
+    <img src="icon.svg" class="logo" alt="">
+    <h1>HZ Autenticador</h1>
+    <p class="muted">Crie uma <strong>senha mestra</strong>. Ela criptografa suas chaves neste aparelho. Ela não pode ser recuperada, então guarde-a em lugar seguro.</p>
+    <form id="form-setup" class="stack">
+      <label>Senha mestra (mínimo 8 caracteres)
+        <input type="password" id="setup-pass" autocomplete="new-password" minlength="8" required>
+      </label>
+      <label>Repita a senha
+        <input type="password" id="setup-pass2" autocomplete="new-password" minlength="8" required>
+      </label>
+      <p class="error" id="setup-error" role="alert"></p>
+      <button class="btn primary" type="submit">Criar cofre</button>
+    </form>
+    <button class="btn link" id="btn-setup-restore" type="button">Já tenho um backup: restaurar</button>
+  </div>
+</main>
+
+<!-- Desbloqueio -->
+<main id="screen-unlock" class="screen auth" hidden>
+  <div class="auth-box">
+    <img src="icon.svg" class="logo" alt="">
+    <h1>HZ Autenticador</h1>
+    <form id="form-unlock" class="stack">
+      <label>Senha mestra
+        <input type="password" id="unlock-pass" autocomplete="current-password" required>
+      </label>
+      <p class="error" id="unlock-error" role="alert"></p>
+      <button class="btn primary" type="submit">Desbloquear</button>
+    </form>
+  </div>
+</main>
+
+<!-- Lista de códigos -->
+<main id="screen-main" class="screen" hidden>
+  <header class="topbar">
+    <h1>Autenticador</h1>
+    <button class="icon-btn" id="btn-install" type="button" title="Instalar app" aria-label="Instalar app" hidden>
+      <svg viewBox="0 0 24 24"><path d="M12 3v12m0 0l-5-5m5 5l5-5M5 21h14"/></svg>
+    </button>
+    <button class="icon-btn" id="btn-lock" type="button" title="Bloquear" aria-label="Bloquear">
+      <svg viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V7a4 4 0 018 0v4"/></svg>
+    </button>
+    <button class="icon-btn" id="btn-settings" type="button" title="Configurações" aria-label="Configurações">
+      <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.7 1.7 0 00.3 1.8l.1.1a2 2 0 11-2.8 2.8l-.1-.1a1.7 1.7 0 00-1.8-.3 1.7 1.7 0 00-1 1.5V21a2 2 0 11-4 0v-.1a1.7 1.7 0 00-1.1-1.5 1.7 1.7 0 00-1.8.3l-.1.1a2 2 0 11-2.8-2.8l.1-.1a1.7 1.7 0 00.3-1.8 1.7 1.7 0 00-1.5-1H3a2 2 0 110-4h.1a1.7 1.7 0 001.5-1.1 1.7 1.7 0 00-.3-1.8l-.1-.1a2 2 0 112.8-2.8l.1.1a1.7 1.7 0 001.8.3H9a1.7 1.7 0 001-1.5V3a2 2 0 114 0v.1a1.7 1.7 0 001 1.5 1.7 1.7 0 001.8-.3l.1-.1a2 2 0 112.8 2.8l-.1.1a1.7 1.7 0 00-.3 1.8V9a1.7 1.7 0 001.5 1H21a2 2 0 110 4h-.1a1.7 1.7 0 00-1.5 1z"/></svg>
+    </button>
+  </header>
+
+  <div id="backup-banner" class="banner" hidden>
+    <span>Você tem contas que ainda não estão em nenhum backup.</span>
+    <button class="btn small" id="btn-banner-backup" type="button">Fazer backup</button>
+  </div>
+
+  <div class="content">
+    <input type="search" id="search" class="search" placeholder="Buscar conta" autocomplete="off" hidden>
+    <ul id="list" class="list"></ul>
+
+    <div id="empty" class="empty" hidden>
+      <p><strong>Nenhuma conta ainda.</strong></p>
+      <p>Para trazer tudo do Google Authenticator:</p>
+      <ol>
+        <li>No Google Authenticator, toque no menu <strong>☰</strong> → <strong>Transferir contas</strong> → <strong>Exportar contas</strong>.</li>
+        <li>Selecione todas as contas e toque em <strong>Próxima</strong>.</li>
+        <li>Escaneie aqui o QR code que aparecer. Se aparecerem vários, escaneie um por um.</li>
+      </ol>
+      <p class="muted">Se o Google Authenticator estiver neste mesmo celular, tire um print de cada QR e use <em>Ler QR de uma imagem</em>.</p>
+      <div class="row">
+        <button class="btn primary" id="btn-empty-scan" type="button">Escanear com a câmera</button>
+        <button class="btn" id="btn-empty-image" type="button">Ler de uma imagem</button>
+      </div>
+    </div>
+  </div>
+
+  <button class="fab" id="btn-add" type="button" aria-label="Adicionar conta">
+    <svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg>
+  </button>
+</main>
+
+<input type="file" id="file-image" accept="image/*" multiple hidden>
+<input type="file" id="file-backup" accept=".json,application/json" hidden>
+
+<!-- Adicionar -->
+<dialog id="dlg-add" class="sheet">
+  <h2>Adicionar conta</h2>
+  <div class="menu">
+    <button class="menu-item" id="add-scan" type="button"><strong>Escanear QR com a câmera</strong><span>QR do Google (exportação) ou QR de um site</span></button>
+    <button class="menu-item" id="add-image" type="button"><strong>Ler QR de uma imagem</strong><span>Print ou foto do QR code</span></button>
+    <button class="menu-item" id="add-uri" type="button"><strong>Colar link</strong><span>otpauth:// ou otpauth-migration://</span></button>
+    <button class="menu-item" id="add-manual" type="button"><strong>Digitar a chave</strong><span>Para quando o site mostra a chave em texto</span></button>
+  </div>
+  <form method="dialog" class="actions"><button class="btn" value="cancel">Cancelar</button></form>
+</dialog>
+
+<!-- Câmera -->
+<dialog id="dlg-scan" class="sheet scan">
+  <h2>Escanear QR code</h2>
+  <div class="video-wrap">
+    <video id="scan-video" playsinline muted></video>
+    <div class="frame"></div>
+  </div>
+  <canvas id="scan-canvas" hidden></canvas>
+  <p id="scan-status" class="status" aria-live="polite"></p>
+  <form method="dialog" class="actions"><button class="btn" value="cancel">Fechar</button></form>
+</dialog>
+
+<!-- Colar link -->
+<dialog id="dlg-uri" class="sheet">
+  <form id="form-uri" method="dialog" class="stack">
+    <h2>Colar link</h2>
+    <label>Um link por linha
+      <textarea id="uri-text" rows="5" spellcheck="false" autocomplete="off" placeholder="otpauth://totp/Site:usuario?secret=..." required></textarea>
+    </label>
+    <p class="error" id="uri-error" role="alert"></p>
+    <div class="actions">
+      <button class="btn" value="cancel" formnovalidate>Cancelar</button>
+      <button class="btn primary" value="ok">Importar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Digitar chave -->
+<dialog id="dlg-manual" class="sheet">
+  <form id="form-manual" method="dialog" class="stack">
+    <h2>Digitar a chave</h2>
+    <label>Serviço (ex.: HZ MRP)<input id="man-issuer" autocomplete="off"></label>
+    <label>Conta / usuário<input id="man-name" autocomplete="off"></label>
+    <label>Chave secreta<input id="man-secret" autocomplete="off" spellcheck="false" autocapitalize="characters" required></label>
+    <details>
+      <summary>Opções avançadas</summary>
+      <div class="grid2">
+        <label>Tipo<select id="man-type"><option value="totp">Por tempo (TOTP)</option><option value="hotp">Por contador (HOTP)</option></select></label>
+        <label>Algoritmo<select id="man-alg"><option>SHA1</option><option>SHA256</option><option>SHA512</option></select></label>
+        <label>Dígitos<select id="man-digits"><option>6</option><option>7</option><option>8</option></select></label>
+        <label>Período (s)<input id="man-period" type="number" min="1" max="300" value="30"></label>
+        <label>Contador<input id="man-counter" type="number" min="0" value="0"></label>
+      </div>
+    </details>
+    <p class="error" id="man-error" role="alert"></p>
+    <div class="actions">
+      <button class="btn" value="cancel" formnovalidate>Cancelar</button>
+      <button class="btn primary" value="ok">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Editar conta -->
+<dialog id="dlg-edit" class="sheet">
+  <form id="form-edit" method="dialog" class="stack">
+    <h2>Editar conta</h2>
+    <label>Serviço<input id="edit-issuer" autocomplete="off"></label>
+    <label>Conta / usuário<input id="edit-name" autocomplete="off"></label>
+    <p class="muted small" id="edit-details"></p>
+    <div class="row wrap">
+      <button class="btn small" type="button" id="edit-up">↑ Subir</button>
+      <button class="btn small" type="button" id="edit-down">↓ Descer</button>
+      <button class="btn small" type="button" id="edit-reveal">Mostrar chave</button>
+      <button class="btn small danger" type="button" id="edit-delete">Excluir</button>
+    </div>
+    <div id="edit-secret-box" class="secret-box" hidden>
+      <code id="edit-secret"></code>
+      <button class="btn small" type="button" id="edit-copy-link">Copiar link otpauth://</button>
+    </div>
+    <div class="actions">
+      <button class="btn" value="cancel" formnovalidate>Cancelar</button>
+      <button class="btn primary" value="ok">Salvar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Configurações -->
+<dialog id="dlg-settings" class="sheet">
+  <h2>Configurações</h2>
+  <label class="inline">Bloquear automaticamente após
+    <select id="set-autolock">
+      <option value="1">1 minuto</option>
+      <option value="5">5 minutos</option>
+      <option value="15">15 minutos</option>
+      <option value="60">1 hora</option>
+      <option value="0">Nunca</option>
+    </select>
+  </label>
+  <div class="menu">
+    <button class="menu-item" id="set-backup" type="button"><strong>Fazer backup</strong><span>Arquivo criptografado com a senha mestra atual. Guarde-o fora deste aparelho.</span></button>
+    <button class="menu-item" id="set-restore" type="button"><strong>Restaurar backup</strong><span>Junta as contas de um arquivo de backup com as que já estão aqui</span></button>
+    <button class="menu-item" id="set-password" type="button"><strong>Alterar senha mestra</strong></button>
+    <button class="menu-item" id="set-export" type="button"><strong>Exportar para outro app</strong><span>Mostra todos os links otpauth:// sem criptografia</span></button>
+    <button class="menu-item danger" id="set-wipe" type="button"><strong>Apagar todos os dados</strong><span>Remove o cofre deste aparelho</span></button>
+  </div>
+  <p class="muted small" id="set-info"></p>
+  <form method="dialog" class="actions"><button class="btn" value="cancel">Fechar</button></form>
+</dialog>
+
+<!-- Texto (exportação) -->
+<dialog id="dlg-text" class="sheet">
+  <h2 id="text-title">Exportar</h2>
+  <textarea id="text-area" rows="8" readonly spellcheck="false"></textarea>
+  <form method="dialog" class="actions">
+    <button class="btn" value="cancel">Fechar</button>
+    <button class="btn primary" type="button" id="text-copy">Copiar</button>
+  </form>
+</dialog>
+
+<!-- Confirmação -->
+<dialog id="dlg-confirm" class="sheet small-sheet">
+  <form method="dialog" class="stack">
+    <p id="confirm-msg"></p>
+    <div class="actions">
+      <button class="btn" value="cancel">Cancelar</button>
+      <button class="btn primary" value="ok" id="confirm-ok">Confirmar</button>
+    </div>
+  </form>
+</dialog>
+
+<!-- Pedir senha -->
+<dialog id="dlg-password" class="sheet small-sheet">
+  <form id="form-password" method="dialog" class="stack">
+    <h2 id="pw-title">Senha</h2>
+    <p class="muted" id="pw-msg"></p>
+    <input type="password" id="pw-input" required>
+    <input type="password" id="pw-input2" placeholder="Repita a senha">
+    <p class="error" id="pw-error" role="alert"></p>
+    <div class="actions">
+      <button class="btn" value="cancel" formnovalidate>Cancelar</button>
+      <button class="btn primary" value="ok">OK</button>
+    </div>
+  </form>
+</dialog>
+
+<div id="toast" class="toast" role="status" popover="manual"></div>
+</body>
+</html>
